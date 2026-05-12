@@ -1,0 +1,1214 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>받아쓰기 자동 채점기</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg: #FFFFFF;
+  --bg-subtle: #F7F7F7;
+  --border: #E8E8E8;
+  --border-focus: #2383E2;
+  --text-primary: #1A1A1A;
+  --text-secondary: #6B7280;
+  --accent: #2383E2;
+  --accent-hover: #1A6DC4;
+  --correct: #0F9D58;
+  --correct-bg: #F0FDF4;
+  --incorrect: #DB4437;
+  --incorrect-bg: #FEF2F2;
+  --retry: #F4A300;
+  --font-kr: 'Noto Sans KR', 'Apple SD Gothic Neo', sans-serif;
+  --font-ui: -apple-system, BlinkMacSystemFont, 'Inter', system-ui, sans-serif;
+  --radius-card: 8px;
+  --radius-btn: 6px;
+}
+
+body {
+  font-family: var(--font-kr);
+  background: var(--bg-subtle);
+  color: var(--text-primary);
+  line-height: 1.6;
+  min-height: 100vh;
+}
+
+/* OVERLAY */
+#modal-overlay {
+  display: none;
+  position: fixed; inset: 0;
+  background: rgba(0,0,0,0.45);
+  z-index: 50;
+  align-items: center;
+  justify-content: center;
+}
+#modal-overlay.active { display: flex; }
+
+.modal-box {
+  background: var(--bg);
+  border-radius: 12px;
+  padding: 28px;
+  max-width: 440px;
+  width: 90%;
+  box-shadow: 0 8px 32px rgba(0,0,0,0.18);
+}
+.modal-title {
+  font-size: 18px; font-weight: 700;
+  margin-bottom: 8px; color: var(--text-primary);
+}
+.modal-desc {
+  font-size: 13px; color: var(--text-secondary);
+  margin-bottom: 18px; line-height: 1.6;
+}
+.modal-input {
+  width: 100%; height: 40px;
+  border: 1px solid var(--border); border-radius: var(--radius-btn);
+  padding: 0 12px; font-size: 14px;
+  font-family: var(--font-ui);
+  margin-bottom: 12px;
+  outline: none; transition: border-color 150ms;
+}
+.modal-input:focus { border-color: var(--border-focus); box-shadow: 0 0 0 2px rgba(35,131,226,.15); }
+.modal-save-btn {
+  width: 100%; height: 44px;
+  background: var(--accent); color: white;
+  border: none; border-radius: var(--radius-btn);
+  font-size: 15px; font-weight: 600;
+  cursor: pointer; transition: background 150ms;
+  font-family: var(--font-kr);
+}
+.modal-save-btn:hover { background: var(--accent-hover); }
+.modal-skip-btn {
+  display: block; margin: 10px auto 0;
+  background: none; border: none;
+  color: var(--text-secondary); font-size: 13px;
+  cursor: pointer; text-decoration: underline;
+  font-family: var(--font-kr);
+}
+
+/* HEADER */
+header {
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+  height: 60px;
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 24px;
+  position: sticky; top: 0; z-index: 10;
+}
+.app-title {
+  font-size: 20px; font-weight: 700;
+  color: var(--text-primary); letter-spacing: -0.3px;
+}
+.api-badge {
+  display: flex; align-items: center; gap: 6px;
+  font-size: 12px; font-weight: 500;
+  padding: 4px 10px; border-radius: 20px;
+  cursor: pointer; transition: opacity 150ms;
+  border: 1px solid var(--border);
+  background: var(--bg-subtle);
+  font-family: var(--font-ui);
+}
+.api-badge:hover { opacity: 0.75; }
+.api-dot {
+  width: 7px; height: 7px; border-radius: 50%;
+  background: #ccc;
+}
+.api-badge.connected .api-dot { background: var(--correct); }
+.api-badge.connected { color: var(--correct); border-color: #c3e6cb; background: #f0fdf4; }
+.api-badge.sample { color: var(--text-secondary); }
+
+/* MAIN */
+main {
+  max-width: 800px;
+  margin: 0 auto;
+  padding: 24px 16px 80px;
+}
+
+/* TABS */
+.tab-bar {
+  display: flex;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 24px;
+}
+.tab-btn {
+  padding: 10px 20px;
+  font-size: 14px; font-weight: 500;
+  border: none; background: none;
+  cursor: pointer; color: var(--text-secondary);
+  border-bottom: 2px solid transparent;
+  transition: color 150ms, border-color 150ms;
+  font-family: var(--font-kr);
+  margin-bottom: -1px;
+}
+.tab-btn.active {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+}
+
+/* AI TAB */
+#tab-ai-panel, #tab-manual-panel { display: none; }
+#tab-ai-panel.active, #tab-manual-panel.active { display: block; }
+
+/* SLIDER SECTION */
+.slider-section {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  padding: 20px;
+  margin-bottom: 16px;
+}
+.slider-header {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-bottom: 14px;
+}
+.slider-label-text {
+  font-size: 14px; font-weight: 600; color: var(--text-primary);
+}
+.level-badge {
+  background: var(--accent); color: white;
+  font-size: 13px; font-weight: 700;
+  width: 28px; height: 28px;
+  border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  font-family: var(--font-ui);
+}
+input[type=range] {
+  -webkit-appearance: none;
+  width: 100%; height: 4px;
+  border-radius: 2px;
+  background: var(--border);
+  outline: none; cursor: pointer;
+  margin-bottom: 8px;
+}
+input[type=range]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 18px; height: 18px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: 2px solid white;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.2);
+  cursor: pointer;
+}
+input[type=range]::-moz-range-thumb {
+  width: 18px; height: 18px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: 2px solid white;
+  cursor: pointer;
+}
+.slider-ticks {
+  display: flex; justify-content: space-between;
+  font-size: 11px; color: var(--text-secondary);
+  font-family: var(--font-ui);
+  padding: 0 2px;
+}
+.difficulty-desc {
+  margin-top: 8px;
+  font-size: 13px; color: var(--text-secondary);
+  font-style: italic;
+}
+.speed-row {
+  display: flex; align-items: center; gap: 10px;
+  margin-top: 14px; padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+.speed-row label {
+  font-size: 13px; color: var(--text-secondary); font-weight: 500;
+}
+select {
+  height: 32px; padding: 0 8px;
+  border: 1px solid var(--border); border-radius: var(--radius-btn);
+  font-size: 13px; background: var(--bg);
+  color: var(--text-primary); cursor: pointer;
+  font-family: var(--font-kr);
+}
+
+/* GENERATE BUTTON */
+.generate-btn {
+  width: 100%; height: 44px;
+  background: var(--accent); color: white;
+  border: none; border-radius: var(--radius-btn);
+  font-size: 15px; font-weight: 600;
+  cursor: pointer; transition: background 150ms;
+  margin-bottom: 20px;
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  font-family: var(--font-kr);
+}
+.generate-btn:hover:not(:disabled) { background: var(--accent-hover); }
+.generate-btn:disabled { opacity: 0.65; cursor: not-allowed; }
+.spinner {
+  width: 16px; height: 16px;
+  border: 2px solid rgba(255,255,255,0.4);
+  border-top-color: white;
+  border-radius: 50%;
+  animation: spin 0.7s linear infinite;
+  display: none;
+}
+.generate-btn.loading .spinner { display: block; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* SENTENCE LIST */
+#sentence-list { }
+
+.sentence-card {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  padding: 16px;
+  margin-bottom: 12px;
+  transition: border-color 200ms ease, background 200ms ease;
+}
+.sentence-card.correct {
+  border-color: var(--correct);
+  background: var(--correct-bg);
+}
+.sentence-card.incorrect {
+  border-color: var(--incorrect);
+  background: var(--incorrect-bg);
+}
+@keyframes shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-7px); }
+  40% { transform: translateX(7px); }
+  60% { transform: translateX(-5px); }
+  80% { transform: translateX(5px); }
+}
+.sentence-card.shake { animation: shake 0.4s ease-in-out; }
+
+.card-top {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-bottom: 12px;
+}
+.card-num {
+  font-size: 12px; font-weight: 600;
+  color: var(--text-secondary); font-family: var(--font-ui);
+}
+.listen-btn {
+  display: flex; align-items: center; gap: 6px;
+  height: 34px; padding: 0 14px;
+  border: 1px solid var(--accent); border-radius: var(--radius-btn);
+  background: white; color: var(--accent);
+  font-size: 13px; font-weight: 600;
+  cursor: pointer; transition: background 150ms, color 150ms;
+  font-family: var(--font-kr);
+}
+.listen-btn:hover { background: #EBF5FB; }
+.listen-btn.playing {
+  background: var(--accent); color: white;
+}
+.listen-btn svg { flex-shrink: 0; }
+
+.answer-row {
+  display: flex; gap: 8px; margin-bottom: 10px;
+}
+.answer-input {
+  flex: 1; height: 40px;
+  border: 1px solid var(--border); border-radius: var(--radius-btn);
+  padding: 0 12px; font-size: 15px;
+  font-family: var(--font-kr);
+  outline: none; transition: border-color 150ms, box-shadow 150ms;
+  background: var(--bg);
+  color: var(--text-primary);
+}
+.answer-input:focus {
+  border-color: var(--border-focus);
+  box-shadow: 0 0 0 2px rgba(35,131,226,.15);
+}
+.grade-btn {
+  height: 40px; padding: 0 16px;
+  background: var(--accent); color: white;
+  border: none; border-radius: var(--radius-btn);
+  font-size: 13px; font-weight: 600;
+  cursor: pointer; transition: background 150ms;
+  white-space: nowrap;
+  font-family: var(--font-kr);
+}
+.grade-btn:hover { background: var(--accent-hover); }
+.grade-btn:disabled { opacity: 0.5; cursor: default; }
+
+.result-row {
+  display: none; align-items: flex-start; gap: 8px;
+  font-size: 14px; margin-top: 4px;
+}
+.result-row.visible { display: flex; }
+.result-icon { flex-shrink: 0; margin-top: 2px; }
+.result-text { line-height: 1.5; }
+.result-answer {
+  font-weight: 600; color: var(--text-primary);
+}
+.result-hint {
+  font-size: 12px; color: var(--text-secondary);
+  font-style: italic; margin-top: 2px;
+}
+
+/* RESULTS SUMMARY */
+#results-summary {
+  display: none;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  padding: 14px 18px;
+  margin-bottom: 16px;
+  align-items: center; justify-content: space-between;
+  flex-wrap: wrap; gap: 10px;
+}
+#results-summary.visible { display: flex; }
+.summary-text {
+  font-size: 16px; font-weight: 700;
+}
+.score-badge {
+  font-size: 13px; font-weight: 700;
+  padding: 3px 10px; border-radius: 20px;
+  font-family: var(--font-ui);
+}
+.score-badge.great { background: #D1FAE5; color: #065F46; }
+.score-badge.ok { background: #FEF3C7; color: #92400E; }
+.score-badge.low { background: #FEE2E2; color: #991B1B; }
+.retry-btn {
+  height: 34px; padding: 0 14px;
+  border: 1px solid var(--retry); border-radius: var(--radius-btn);
+  background: white; color: var(--retry);
+  font-size: 13px; font-weight: 600;
+  cursor: pointer; transition: background 150ms;
+  font-family: var(--font-kr);
+}
+.retry-btn:hover { background: #FFF8E6; }
+
+/* MANUAL INPUT TAB */
+.manual-section {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  padding: 20px;
+  margin-bottom: 16px;
+}
+.manual-section h3 {
+  font-size: 15px; font-weight: 600;
+  margin-bottom: 8px;
+}
+.manual-desc {
+  font-size: 13px; color: var(--text-secondary);
+  margin-bottom: 10px;
+}
+textarea {
+  width: 100%; min-height: 140px;
+  border: 1px solid var(--border); border-radius: var(--radius-btn);
+  padding: 10px 12px; font-size: 15px;
+  font-family: var(--font-kr);
+  resize: vertical; line-height: 1.7;
+  color: var(--text-primary);
+  outline: none; transition: border-color 150ms;
+}
+textarea:focus {
+  border-color: var(--border-focus);
+  box-shadow: 0 0 0 2px rgba(35,131,226,.15);
+}
+.manual-add-btn {
+  margin-top: 10px;
+  height: 40px; padding: 0 20px;
+  background: var(--accent); color: white;
+  border: none; border-radius: var(--radius-btn);
+  font-size: 14px; font-weight: 600;
+  cursor: pointer; transition: background 150ms;
+  font-family: var(--font-kr);
+}
+.manual-add-btn:hover { background: var(--accent-hover); }
+
+/* FOOTER */
+.footer {
+  position: fixed; bottom: 0; left: 0; right: 0;
+  background: var(--bg);
+  border-top: 1px solid var(--border);
+  padding: 10px 24px;
+  display: flex; align-items: center; justify-content: center;
+  gap: 10px; z-index: 10;
+}
+.footer-btn {
+  height: 36px; padding: 0 14px;
+  border: 1px solid var(--border); border-radius: var(--radius-btn);
+  background: var(--bg); color: var(--text-primary);
+  font-size: 13px; font-weight: 500;
+  cursor: pointer; transition: background 150ms, border-color 150ms;
+  display: flex; align-items: center; gap: 5px;
+  font-family: var(--font-kr);
+}
+.footer-btn:hover { background: var(--bg-subtle); border-color: #d0d0d0; }
+.footer-btn svg { color: var(--text-secondary); }
+
+/* EMPTY STATE */
+.empty-state {
+  text-align: center;
+  padding: 48px 20px;
+  color: var(--text-secondary);
+}
+.empty-icon {
+  font-size: 40px; margin-bottom: 12px;
+  display: block;
+}
+.empty-state p { font-size: 14px; }
+
+/* PRINT */
+@media print {
+  header, .tab-bar, .slider-section, .generate-btn,
+  #results-summary, .footer, #modal-overlay,
+  .listen-btn, .answer-row, .speed-row { display: none !important; }
+  body { background: white; }
+  main { padding: 0; }
+  .sentence-card {
+    border: 1px solid #ddd;
+    margin-bottom: 12px;
+    page-break-inside: avoid;
+  }
+  .card-hidden-text { display: block !important; }
+  .result-row { display: flex !important; }
+}
+
+/* RESPONSIVE */
+@media (max-width: 600px) {
+  header { padding: 0 14px; }
+  main { padding: 16px 12px 80px; }
+  .answer-row { flex-direction: column; }
+  .grade-btn { width: 100%; height: 44px; }
+  .answer-input { height: 44px; font-size: 16px; }
+  .footer { gap: 6px; padding: 8px 12px; }
+  .footer-btn { padding: 0 10px; font-size: 12px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+</style>
+</head>
+<body>
+
+<!-- API KEY MODAL -->
+<div id="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modal-title" data-testid="api-key-modal">
+  <div class="modal-box">
+    <div class="modal-title" id="modal-title">Gemini API 키 입력</div>
+    <div class="modal-desc">
+      AI 문장 자동 생성을 사용하려면 Gemini API 키가 필요합니다.<br>
+      키는 이 기기의 브라우저에만 저장되며 외부로 전송되지 않습니다.
+    </div>
+    <input
+      type="text"
+      class="modal-input"
+      id="api-key-input"
+      data-testid="api-key-input"
+      placeholder="AIzaSy..."
+      autocomplete="off"
+      spellcheck="false"
+      aria-label="Gemini API 키"
+    >
+    <button class="modal-save-btn" id="api-key-save" data-testid="api-key-save" aria-label="API 키 저장">
+      저장하기
+    </button>
+    <button class="modal-skip-btn" id="api-key-skip" data-testid="api-key-skip" aria-label="샘플 모드로 계속">
+      API 키 없이 샘플 모드로 계속
+    </button>
+  </div>
+</div>
+
+<!-- HEADER -->
+<header>
+  <div class="app-title">받아쓰기 채점기</div>
+  <button
+    class="api-badge sample"
+    id="api-key-status"
+    data-testid="api-key-status"
+    aria-label="API 키 상태"
+  >
+    <span class="api-dot"></span>
+    <span id="api-status-text">샘플 모드</span>
+  </button>
+</header>
+
+<!-- MAIN -->
+<main>
+
+  <!-- TABS -->
+  <div class="tab-bar" role="tablist">
+    <button
+      class="tab-btn active"
+      id="tab-ai"
+      data-testid="tab-ai"
+      role="tab"
+      aria-selected="true"
+      aria-controls="tab-ai-panel"
+    >AI 문장 생성</button>
+    <button
+      class="tab-btn"
+      id="tab-manual"
+      data-testid="tab-manual"
+      role="tab"
+      aria-selected="false"
+      aria-controls="tab-manual-panel"
+    >직접 입력</button>
+  </div>
+
+  <!-- AI TAB PANEL -->
+  <div id="tab-ai-panel" class="active" role="tabpanel">
+    <!-- SLIDER -->
+    <div class="slider-section">
+      <div class="slider-header">
+        <label class="slider-label-text" for="difficulty-slider">난이도</label>
+        <div class="level-badge" id="level-badge">5</div>
+      </div>
+      <input
+        type="range" id="difficulty-slider"
+        data-testid="difficulty-slider"
+        min="1" max="10" value="5"
+        aria-label="난이도 슬라이더"
+        aria-valuemin="1" aria-valuemax="10" aria-valuenow="5"
+      >
+      <div class="slider-ticks">
+        <span>1</span><span>2</span><span>3</span><span>4</span><span>5</span>
+        <span>6</span><span>7</span><span>8</span><span>9</span><span>10</span>
+      </div>
+      <div class="difficulty-desc" id="difficulty-label" data-testid="difficulty-label">
+        중급 — 짧은 문장
+      </div>
+      <div class="speed-row">
+        <label for="speed-select">재생 속도</label>
+        <select id="speed-select" data-testid="speed-select" aria-label="TTS 재생 속도">
+          <option value="0.7">0.7×</option>
+          <option value="1.0" selected>1.0×</option>
+          <option value="1.3">1.3×</option>
+        </select>
+      </div>
+    </div>
+
+    <!-- GENERATE BUTTON -->
+    <button
+      class="generate-btn"
+      id="generate-btn"
+      data-testid="generate-btn"
+      aria-label="문장 생성하기"
+    >
+      <div class="spinner" id="spinner"></div>
+      <span id="generate-btn-text">문장 생성하기</span>
+    </button>
+  </div>
+
+  <!-- MANUAL TAB PANEL -->
+  <div id="tab-manual-panel" role="tabpanel">
+    <div class="manual-section">
+      <h3>직접 문장 입력</h3>
+      <div class="manual-desc">받아쓰기 문장을 한 줄에 하나씩 입력하세요.</div>
+      <textarea
+        id="manual-input"
+        data-testid="manual-input"
+        placeholder="오늘 날씨가 맑습니다.&#10;친구와 함께 공부했습니다.&#10;봄이 되면 꽃이 핍니다."
+        aria-label="직접 입력 문장"
+      ></textarea>
+      <button
+        class="manual-add-btn"
+        id="manual-add-btn"
+        data-testid="manual-add-btn"
+        aria-label="문장 추가하기"
+      >문장 추가하기</button>
+    </div>
+  </div>
+
+  <!-- RESULTS SUMMARY -->
+  <div id="results-summary" data-testid="results-summary" aria-live="polite">
+    <div>
+      <span class="summary-text" id="summary-score">0 / 0 정답</span>
+    </div>
+    <div style="display:flex;align-items:center;gap:10px;">
+      <span class="score-badge" id="summary-badge">0%</span>
+      <button
+        class="retry-btn"
+        id="retry-btn"
+        data-testid="retry-btn"
+        style="display:none"
+        aria-label="오답 재시험"
+      >오답 재시험</button>
+    </div>
+  </div>
+
+  <!-- SENTENCE LIST -->
+  <div id="sentence-list" data-testid="sentence-list">
+    <div class="empty-state">
+      <span class="empty-icon" aria-hidden="true">✏️</span>
+      <p>위에서 난이도를 선택하고<br><strong>문장 생성하기</strong>를 눌러 시작하세요.</p>
+    </div>
+  </div>
+
+</main>
+
+<!-- FOOTER -->
+<footer class="footer">
+  <button class="footer-btn" id="export-btn" data-testid="export-btn" aria-label="JSON 내보내기">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+    내보내기
+  </button>
+  <label class="footer-btn" for="import-input" data-testid="import-btn" aria-label="JSON 불러오기" style="cursor:pointer">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+    불러오기
+  </label>
+  <input type="file" id="import-input" data-testid="import-input" accept=".json" style="display:none" aria-label="JSON 파일 선택">
+  <button class="footer-btn" id="print-btn" data-testid="print-btn" aria-label="인쇄">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+    인쇄
+  </button>
+</footer>
+
+<script>
+// ─── FALLBACK SENTENCES ───────────────────────────────────────
+const FALLBACK_SENTENCES = {
+  1: [
+    {text:"나무", difficulty:1, hint:"숲에서 자라요"},
+    {text:"하늘", difficulty:1, hint:"파랗게 펼쳐져 있어요"},
+    {text:"바람", difficulty:1, hint:"불어오는 것"},
+    {text:"구름", difficulty:1, hint:"하늘에 떠있어요"},
+    {text:"꽃잎", difficulty:1, hint:"꽃의 일부"},
+    {text:"달빛", difficulty:1, hint:"밤에 빛나요"},
+    {text:"눈물", difficulty:1, hint:"슬플 때 나와요"},
+    {text:"봄비", difficulty:1, hint:"봄에 내려요"},
+    {text:"새벽", difficulty:1, hint:"아침 이른 시간"},
+    {text:"노을", difficulty:1, hint:"저녁 하늘 색"}
+  ],
+  2: [
+    {text:"사과나무", difficulty:2, hint:"사과가 열리는 나무"},
+    {text:"파란하늘", difficulty:2, hint:"맑은 날 하늘색"},
+    {text:"따뜻한봄", difficulty:2, hint:"봄의 느낌"},
+    {text:"예쁜꽃밭", difficulty:2, hint:"꽃이 많은 곳"},
+    {text:"맑은시냇물", difficulty:2, hint:"깨끗한 개울"},
+    {text:"아침햇살", difficulty:2, hint:"아침의 빛"},
+    {text:"푸른초원", difficulty:2, hint:"초록 들판"},
+    {text:"산들바람", difficulty:2, hint:"부드러운 바람"},
+    {text:"노란민들레", difficulty:2, hint:"봄꽃 이름"},
+    {text:"하얀눈송이", difficulty:2, hint:"눈의 모양"}
+  ],
+  3: [
+    {text:"오늘 날씨가 맑습니다.", difficulty:3, hint:"날씨 표현"},
+    {text:"나는 사과를 좋아합니다.", difficulty:3, hint:"좋아하는 과일"},
+    {text:"학교에 갑니다.", difficulty:3, hint:"가는 장소"},
+    {text:"책을 읽습니다.", difficulty:3, hint:"독서 활동"},
+    {text:"친구와 놀았습니다.", difficulty:3, hint:"함께 놀기"},
+    {text:"밥을 맛있게 먹었습니다.", difficulty:3, hint:"식사 표현"},
+    {text:"강아지가 귀엽습니다.", difficulty:3, hint:"동물 표현"},
+    {text:"꽃이 피었습니다.", difficulty:3, hint:"봄 표현"},
+    {text:"비가 내립니다.", difficulty:3, hint:"날씨 표현"},
+    {text:"손을 깨끗이 씻습니다.", difficulty:3, hint:"위생 습관"}
+  ],
+  4: [
+    {text:"오늘은 날씨가 참 맑고 따뜻합니다.", difficulty:4, hint:"날씨 묘사"},
+    {text:"우리 가족은 주말에 공원에 갔습니다.", difficulty:4, hint:"가족 나들이"},
+    {text:"선생님께서 수업을 재미있게 하셨습니다.", difficulty:4, hint:"수업 표현"},
+    {text:"도서관에서 책을 빌렸습니다.", difficulty:4, hint:"도서관 이용"},
+    {text:"봄이 되면 꽃이 피고 새가 웁니다.", difficulty:4, hint:"봄 풍경"},
+    {text:"친구가 생일 선물을 주었습니다.", difficulty:4, hint:"생일 표현"},
+    {text:"할머니 댁에 방문하였습니다.", difficulty:4, hint:"방문 표현"},
+    {text:"시장에서 과일을 샀습니다.", difficulty:4, hint:"쇼핑 표현"},
+    {text:"운동장에서 줄넘기를 했습니다.", difficulty:4, hint:"운동 표현"},
+    {text:"저녁에 가족과 함께 밥을 먹었습니다.", difficulty:4, hint:"가족 식사"}
+  ],
+  5: [
+    {text:"방학이 되면 할아버지 댁에 놀러 갈 계획입니다.", difficulty:5, hint:"방학 계획"},
+    {text:"우리 학교에서는 매주 월요일마다 조회를 합니다.", difficulty:5, hint:"학교 행사"},
+    {text:"어제 비가 많이 와서 운동회가 취소되었습니다.", difficulty:5, hint:"날씨로 인한 변화"},
+    {text:"도서관에서 책을 빌리려면 도서 카드가 필요합니다.", difficulty:5, hint:"도서관 이용 방법"},
+    {text:"가을이 되면 나뭇잎이 빨갛고 노랗게 변합니다.", difficulty:5, hint:"가을 풍경"},
+    {text:"친구와 함께 숙제를 하면 더 재미있습니다.", difficulty:5, hint:"공부 방법"},
+    {text:"엄마께서 맛있는 된장찌개를 끓여 주셨습니다.", difficulty:5, hint:"음식 표현"},
+    {text:"우리 반은 청소를 모두 함께 나누어 합니다.", difficulty:5, hint:"청소 방법"},
+    {text:"저는 장래희망이 선생님이 되는 것입니다.", difficulty:5, hint:"꿈 표현"},
+    {text:"등산을 하면 건강에 매우 좋습니다.", difficulty:5, hint:"운동 효과"}
+  ],
+  6: [
+    {text:"환경을 보호하기 위해서는 쓰레기를 함부로 버리지 말아야 합니다.", difficulty:6, hint:"환경 보호"},
+    {text:"독서는 우리의 지식을 넓혀 주고 상상력을 키워 줍니다.", difficulty:6, hint:"독서의 효과"},
+    {text:"우리나라는 사계절이 뚜렷하여 각 계절마다 아름다운 풍경을 볼 수 있습니다.", difficulty:6, hint:"사계절"},
+    {text:"규칙적인 운동과 균형 잡힌 식사는 건강을 유지하는 데 도움이 됩니다.", difficulty:6, hint:"건강 관리"},
+    {text:"학교에서 배운 지식을 실생활에서 활용하는 것이 중요합니다.", difficulty:6, hint:"학습의 중요성"},
+    {text:"봄철 황사와 미세먼지가 심할 때는 마스크를 착용해야 합니다.", difficulty:6, hint:"봄철 주의사항"},
+    {text:"우리 반 친구들은 서로 도우며 사이좋게 지냅니다.", difficulty:6, hint:"학급 생활"},
+    {text:"바른 자세로 앉아야 허리와 눈 건강을 지킬 수 있습니다.", difficulty:6, hint:"올바른 자세"},
+    {text:"에너지를 절약하기 위해 사용하지 않는 전등은 꺼야 합니다.", difficulty:6, hint:"에너지 절약"},
+    {text:"고마운 마음을 표현하는 것은 아름다운 예절입니다.", difficulty:6, hint:"예절 표현"}
+  ],
+  7: [
+    {text:"우리 민족은 오랜 역사 속에서 찬란한 문화를 꽃피워 왔습니다.", difficulty:7, hint:"민족 역사"},
+    {text:"현대 사회에서는 정보 통신 기술의 발달로 생활이 매우 편리해졌습니다.", difficulty:7, hint:"현대 사회"},
+    {text:"자연재해를 예방하기 위해 평소에 철저한 대비가 필요합니다.", difficulty:7, hint:"자연재해 대비"},
+    {text:"세계 여러 나라의 문화를 이해하고 존중하는 태도가 중요합니다.", difficulty:7, hint:"세계 문화"},
+    {text:"인터넷을 올바르게 사용하면 학습에 큰 도움이 될 수 있습니다.", difficulty:7, hint:"인터넷 활용"},
+    {text:"우리가 사용하는 자원은 한정되어 있으므로 아껴 써야 합니다.", difficulty:7, hint:"자원 절약"},
+    {text:"민주주의 사회에서는 모든 국민이 법 앞에 평등합니다.", difficulty:7, hint:"민주주의"},
+    {text:"기후 변화 문제는 전 세계가 함께 해결해야 할 과제입니다.", difficulty:7, hint:"기후 변화"},
+    {text:"독립운동가들의 희생 덕분에 우리는 자유를 누릴 수 있습니다.", difficulty:7, hint:"독립운동"},
+    {text:"경제 활동은 생산, 분배, 소비의 과정으로 이루어집니다.", difficulty:7, hint:"경제 개념"}
+  ],
+  8: [
+    {text:"조선 시대에는 신분 제도에 따라 사람들의 생활 방식이 크게 달랐으며, 양반과 평민의 차이가 뚜렷하였습니다.", difficulty:8, hint:"조선 시대 신분"},
+    {text:"지구의 자전과 공전으로 인해 낮과 밤이 생기고 계절의 변화가 일어납니다.", difficulty:8, hint:"지구 운동"},
+    {text:"산업 혁명 이후 기계의 발달로 대량 생산이 가능해져 사람들의 생활 수준이 높아졌습니다.", difficulty:8, hint:"산업 혁명"},
+    {text:"생태계는 생물과 환경이 서로 영향을 주고받으며 균형을 이루는 체계입니다.", difficulty:8, hint:"생태계"},
+    {text:"한글은 세종대왕께서 창제하신 과학적이고 독창적인 문자 체계입니다.", difficulty:8, hint:"한글 창제"},
+    {text:"민주주의의 발전을 위해서는 시민의 적극적인 참여와 비판적 사고가 필요합니다.", difficulty:8, hint:"민주주의 발전"},
+    {text:"물은 고체, 액체, 기체의 세 가지 상태로 존재하며 온도에 따라 변합니다.", difficulty:8, hint:"물의 상태 변화"},
+    {text:"우리나라의 전통 문화를 계승하고 발전시키는 것은 미래 세대의 중요한 과제입니다.", difficulty:8, hint:"전통 문화"},
+    {text:"광합성은 식물이 빛 에너지를 이용하여 이산화탄소와 물로부터 포도당을 만드는 과정입니다.", difficulty:8, hint:"광합성"},
+    {text:"사회적 불평등을 해소하기 위해서는 교육 기회의 균등한 제공이 필수적입니다.", difficulty:8, hint:"교육 기회"}
+  ],
+  9: [
+    {text:"고려 시대에는 불교 문화가 크게 발달하여 팔만대장경과 같은 귀중한 문화유산이 창제되었으며, 이는 우리 민족의 자랑스러운 역사적 유산입니다.", difficulty:9, hint:"고려 불교 문화"},
+    {text:"지속 가능한 발전이란 현재 세대의 필요를 충족시키면서도 미래 세대가 자원을 사용할 수 있는 능력을 손상시키지 않는 발전을 의미합니다.", difficulty:9, hint:"지속 가능한 발전"},
+    {text:"전 지구적 기후 변화 문제를 해결하기 위해서는 화석 연료 사용을 줄이고 재생 가능한 에너지로의 전환이 시급하게 이루어져야 합니다.", difficulty:9, hint:"기후 변화 해결"},
+    {text:"우리나라의 민주주의는 수많은 시민들의 희생과 노력을 통해 이루어진 것이므로 이를 소중히 여기고 지켜나가야 합니다.", difficulty:9, hint:"민주주의 역사"},
+    {text:"과학 기술의 발전은 인류의 삶을 풍요롭게 만들었지만, 동시에 환경 오염과 자원 고갈이라는 새로운 문제를 가져왔습니다.", difficulty:9, hint:"과학 기술의 양면"},
+    {text:"인공지능 기술의 급속한 발달은 다양한 산업 분야에 혁신을 가져오고 있으며, 이에 따른 사회 변화에 적응하는 것이 중요합니다.", difficulty:9, hint:"인공지능 발전"},
+    {text:"역사적 사건을 올바르게 이해하기 위해서는 당시의 사회적, 경제적, 정치적 맥락을 함께 고려해야 합니다.", difficulty:9, hint:"역사 이해 방법"},
+    {text:"세계화 시대에는 서로 다른 문화적 배경을 가진 사람들이 함께 협력하고 소통하는 능력이 더욱 중요해지고 있습니다.", difficulty:9, hint:"세계화"},
+    {text:"건강한 민주주의를 위해서는 언론의 자유와 표현의 자유가 보장되어야 하며 시민들이 비판적으로 정보를 수용하는 능력이 필요합니다.", difficulty:9, hint:"민주주의와 언론"},
+    {text:"우리나라의 전통 의학인 한의학은 수천 년의 역사를 가지고 있으며 현대 의학과 상호 보완적인 관계를 이루고 있습니다.", difficulty:9, hint:"한의학"}
+  ],
+  10: [
+    {text:"인류의 문명은 강 유역을 중심으로 발달하였으며, 메소포타미아, 이집트, 인더스, 황하 문명은 세계 4대 고대 문명으로 알려져 있습니다.", difficulty:10, hint:"4대 문명"},
+    {text:"현대 사회에서 빅데이터와 인공지능 기술의 융합은 의료, 교육, 금융 등 다양한 분야에서 혁신적인 변화를 이끌어내고 있습니다.", difficulty:10, hint:"빅데이터와 AI"},
+    {text:"환경 문제의 심각성이 증가함에 따라 국제 사회는 온실가스 배출을 줄이기 위한 다양한 협약을 체결하고 실천 방안을 모색하고 있습니다.", difficulty:10, hint:"국제 환경 협약"},
+    {text:"역사적으로 제국주의의 확장은 식민지 국가의 경제와 문화를 착취하였으며, 이로 인한 상처는 현대 국제 관계에도 영향을 미치고 있습니다.", difficulty:10, hint:"제국주의"},
+    {text:"양자 컴퓨터의 발전은 현재 암호화 기술의 한계를 극복할 수 있는 가능성을 제시하지만 동시에 기존 보안 체계에 새로운 위협이 될 수도 있습니다.", difficulty:10, hint:"양자 컴퓨터"},
+    {text:"생명 과학과 의학의 발전으로 인해 유전자 편집 기술이 가능해졌으며 이는 인류의 건강 증진에 기여하는 한편 윤리적 논란을 불러일으키고 있습니다.", difficulty:10, hint:"유전자 편집"},
+    {text:"세계 경제의 상호 의존성이 증가함에 따라 한 국가의 경제 위기가 전 세계적인 파급 효과를 일으킬 수 있는 가능성이 높아졌습니다.", difficulty:10, hint:"세계 경제 의존성"},
+    {text:"문화적 다양성을 존중하고 포용하는 사회에서는 구성원들이 서로의 차이를 이해하고 협력함으로써 더 창의적이고 혁신적인 해결책을 찾을 수 있습니다.", difficulty:10, hint:"문화적 다양성"},
+    {text:"지속 가능한 도시 개발을 위해서는 환경 친화적인 건축 기술과 스마트 시티 인프라의 구축이 필수적이며 이를 위한 국제적 협력이 요구됩니다.", difficulty:10, hint:"스마트 시티"},
+    {text:"인문학과 자연과학의 융합적 사고는 미래 사회가 직면한 복잡한 문제들을 해결하는 데 있어 새로운 관점과 혁신적인 접근 방식을 제공합니다.", difficulty:10, hint:"융합적 사고"}
+  ]
+};
+
+// ─── STATE ────────────────────────────────────────────────────
+let sentences = [];       // [{text, difficulty, hint}]
+let results = [];         // [{graded:bool, correct:bool, userAnswer:str}]
+let apiKey = '';
+let currentPlayingIdx = -1;
+let ttsRate = 1.0;
+
+// ─── HELPERS ──────────────────────────────────────────────────
+function normalize(str) {
+  return str.normalize('NFC').replace(/\s+/g, '').replace(/[^가-힣ㄱ-㆏ﾠ-ￜa-zA-Z0-9]/g, '');
+}
+
+function getDifficultyDesc(level) {
+  if (level <= 2) return '입문 — 짧은 단어';
+  if (level <= 4) return '초급 — 짧은 구절';
+  if (level <= 6) return '중급 — 짧은 문장';
+  if (level <= 8) return '고급 — 복문';
+  return '최고급 — 긴 복문 + 어려운 어휘';
+}
+
+function getFallbackSentences(level) {
+  const pool = FALLBACK_SENTENCES[level] || FALLBACK_SENTENCES[5];
+  const shuffled = [...pool].sort(() => Math.random() - 0.5);
+  return shuffled.slice(0, 5);
+}
+
+// ─── API KEY ─────────────────────────────────────────────────
+function loadApiKey() {
+  apiKey = localStorage.getItem('gemini_api_key') || '';
+  updateApiStatus();
+}
+
+function saveApiKey(key) {
+  apiKey = key.trim();
+  localStorage.setItem('gemini_api_key', apiKey);
+  updateApiStatus();
+}
+
+function updateApiStatus() {
+  const badge = document.getElementById('api-key-status');
+  const text = document.getElementById('api-status-text');
+  if (apiKey) {
+    badge.className = 'api-badge connected';
+    text.textContent = 'Gemini 연결됨';
+  } else {
+    badge.className = 'api-badge sample';
+    text.textContent = '샘플 모드';
+  }
+}
+
+function showModal() {
+  const overlay = document.getElementById('modal-overlay');
+  overlay.classList.add('active');
+  document.getElementById('api-key-input').value = apiKey || '';
+  document.getElementById('api-key-input').focus();
+}
+
+function hideModal() {
+  document.getElementById('modal-overlay').classList.remove('active');
+}
+
+// ─── GEMINI API ───────────────────────────────────────────────
+async function generateWithGemini(level) {
+  const prompt = `난이도 ${level}/10에 맞는 한국어 초등학교 받아쓰기 문장 5개를 JSON으로 생성하세요.\n반드시 다음 JSON 형식으로만 응답하세요:\n{"sentences":[{"text":"문장","difficulty":${level},"hint":"힌트"}]}`;
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${apiKey}`;
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      contents: [{ parts: [{ text: prompt }] }],
+      generationConfig: { responseMimeType: 'application/json' }
+    })
+  });
+  if (!res.ok) throw new Error('API 오류: ' + res.status);
+  const data = await res.json();
+  const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
+  if (!text) throw new Error('응답 없음');
+  const parsed = JSON.parse(text);
+  if (!parsed.sentences || !Array.isArray(parsed.sentences)) throw new Error('형식 오류');
+  return parsed.sentences.slice(0, 5);
+}
+
+// ─── SENTENCE RENDERING ───────────────────────────────────────
+function renderSentences() {
+  const list = document.getElementById('sentence-list');
+  if (!sentences.length) {
+    list.innerHTML = `<div class="empty-state"><span class="empty-icon" aria-hidden="true">✏️</span><p>위에서 난이도를 선택하고<br><strong>문장 생성하기</strong>를 눌러 시작하세요.</p></div>`;
+    return;
+  }
+
+  list.innerHTML = sentences.map((s, i) => {
+    const res = results[i] || {};
+    const cardClass = res.graded ? (res.correct ? 'sentence-card correct' : 'sentence-card incorrect') : 'sentence-card';
+    const resultVisible = res.graded ? 'result-row visible' : 'result-row';
+    const resultIcon = res.correct
+      ? `<svg class="result-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#0F9D58" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>`
+      : `<svg class="result-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#DB4437" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`;
+    const resultMsg = res.graded
+      ? (res.correct
+          ? `<div class="result-text" style="color:var(--correct)">정답입니다!</div>`
+          : `<div class="result-text"><div style="color:var(--incorrect)">오답입니다.</div><div class="result-answer">정답: ${escHtml(s.text)}</div>${s.hint ? `<div class="result-hint">힌트: ${escHtml(s.hint)}</div>` : ''}</div>`)
+      : '';
+
+    return `<div class="${cardClass}" id="sentence-card-${i}" data-testid="sentence-card-${i}">
+  <div class="card-top">
+    <span class="card-num">문장 ${i+1}</span>
+    <button class="listen-btn" id="listen-btn-${i}" data-testid="listen-btn-${i}" data-idx="${i}" aria-label="문장 듣기">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+      듣기
+    </button>
+  </div>
+  <div class="answer-row">
+    <input
+      type="text"
+      class="answer-input"
+      id="answer-input-${i}"
+      data-testid="answer-input-${i}"
+      data-idx="${i}"
+      placeholder="들은 내용을 입력하세요"
+      aria-label="받아쓰기 답 입력"
+      value="${escHtml(res.userAnswer || '')}"
+      ${res.graded ? 'readonly' : ''}
+    >
+    <button class="grade-btn" id="grade-btn-${i}" data-testid="grade-btn-${i}" data-idx="${i}" aria-label="채점하기" ${res.graded ? 'disabled' : ''}>채점</button>
+  </div>
+  <div class="${resultVisible}" id="result-${i}" data-testid="result-${i}" aria-live="polite">
+    ${res.graded ? resultIcon : ''}
+    ${resultMsg}
+  </div>
+</div>`;
+  }).join('');
+
+  // Re-attach listeners
+  document.querySelectorAll('.listen-btn').forEach(btn => {
+    btn.addEventListener('click', () => handleListen(parseInt(btn.dataset.idx)));
+  });
+  document.querySelectorAll('.grade-btn').forEach(btn => {
+    btn.addEventListener('click', () => handleGrade(parseInt(btn.dataset.idx)));
+  });
+  document.querySelectorAll('.answer-input').forEach(inp => {
+    inp.addEventListener('keydown', e => {
+      if (e.key === 'Enter') {
+        const idx = parseInt(inp.dataset.idx);
+        if (!results[idx]?.graded) handleGrade(idx);
+      }
+    });
+  });
+
+  updateSummary();
+}
+
+function escHtml(str) {
+  return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+// ─── TTS ──────────────────────────────────────────────────────
+function handleListen(idx) {
+  const btn = document.getElementById(`listen-btn-${idx}`);
+  if (currentPlayingIdx === idx && window.speechSynthesis.speaking) {
+    window.speechSynthesis.cancel();
+    currentPlayingIdx = -1;
+    resetAllListenBtns();
+    return;
+  }
+  window.speechSynthesis.cancel();
+  resetAllListenBtns();
+
+  const s = sentences[idx];
+  if (!s) return;
+  const utter = new window.SpeechSynthesisUtterance(s.text);
+  utter.lang = 'ko-KR';
+  utter.rate = ttsRate;
+  utter.onend = () => {
+    currentPlayingIdx = -1;
+    if (btn) { btn.classList.remove('playing'); btn.innerHTML = playIcon() + '듣기'; }
+  };
+  utter.onerror = () => {
+    currentPlayingIdx = -1;
+    if (btn) { btn.classList.remove('playing'); btn.innerHTML = playIcon() + '듣기'; }
+  };
+
+  window.speechSynthesis.speak(utter);
+  currentPlayingIdx = idx;
+  btn.classList.add('playing');
+  btn.innerHTML = stopIcon() + '정지';
+}
+
+function playIcon() {
+  return `<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg>`;
+}
+function stopIcon() {
+  return `<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>`;
+}
+function resetAllListenBtns() {
+  document.querySelectorAll('.listen-btn').forEach(btn => {
+    btn.classList.remove('playing');
+    btn.innerHTML = playIcon() + '듣기';
+  });
+}
+
+// ─── GRADING ─────────────────────────────────────────────────
+function handleGrade(idx) {
+  const input = document.getElementById(`answer-input-${idx}`);
+  if (!input) return;
+  const userAnswer = input.value;
+  const correct = normalize(userAnswer) === normalize(sentences[idx].text);
+
+  results[idx] = { graded: true, correct, userAnswer };
+
+  // Re-render just the card
+  const card = document.getElementById(`sentence-card-${idx}`);
+  if (card) {
+    card.className = 'sentence-card ' + (correct ? 'correct' : 'incorrect');
+    input.readOnly = true;
+    document.getElementById(`grade-btn-${idx}`).disabled = true;
+
+    const resultEl = document.getElementById(`result-${idx}`);
+    if (resultEl) {
+      const icon = correct
+        ? `<svg class="result-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#0F9D58" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>`
+        : `<svg class="result-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#DB4437" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`;
+      const msg = correct
+        ? `<div class="result-text" style="color:var(--correct)">정답입니다!</div>`
+        : `<div class="result-text"><div style="color:var(--incorrect)">오답입니다.</div><div class="result-answer">정답: ${escHtml(sentences[idx].text)}</div>${sentences[idx].hint ? `<div class="result-hint">힌트: ${escHtml(sentences[idx].hint)}</div>` : ''}</div>`;
+      resultEl.innerHTML = icon + msg;
+      resultEl.className = 'result-row visible';
+    }
+
+    if (!correct) {
+      card.classList.add('shake');
+      card.addEventListener('animationend', () => card.classList.remove('shake'), { once: true });
+    }
+  }
+  updateSummary();
+}
+
+// ─── SUMMARY ─────────────────────────────────────────────────
+function updateSummary() {
+  const graded = results.filter(r => r && r.graded);
+  if (!graded.length) {
+    document.getElementById('results-summary').classList.remove('visible');
+    return;
+  }
+
+  const correct = graded.filter(r => r.correct).length;
+  const total = graded.length;
+  const pct = Math.round((correct / total) * 100);
+
+  document.getElementById('summary-score').textContent = `${correct} / ${total} 정답`;
+
+  const badge = document.getElementById('summary-badge');
+  badge.textContent = `${pct}%`;
+  badge.className = 'score-badge ' + (pct >= 80 ? 'great' : pct >= 50 ? 'ok' : 'low');
+
+  const wrongCount = graded.filter(r => !r.correct).length;
+  const retryBtn = document.getElementById('retry-btn');
+  retryBtn.style.display = wrongCount > 0 ? 'inline-block' : 'none';
+
+  document.getElementById('results-summary').classList.add('visible');
+}
+
+// ─── RETRY ───────────────────────────────────────────────────
+function handleRetry() {
+  const wrongIndices = results.map((r, i) => (!r || !r.graded || !r.correct) ? i : -1).filter(i => i >= 0);
+  const wrongSentences = wrongIndices.map(i => sentences[i]);
+  if (!wrongSentences.length) return;
+
+  sentences = wrongSentences;
+  results = new Array(sentences.length).fill(null);
+  renderSentences();
+  document.getElementById('results-summary').classList.remove('visible');
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+// ─── GENERATE ─────────────────────────────────────────────────
+async function handleGenerate() {
+  const level = parseInt(document.getElementById('difficulty-slider').value);
+  const btn = document.getElementById('generate-btn');
+  const btnText = document.getElementById('generate-btn-text');
+
+  btn.disabled = true;
+  btn.classList.add('loading');
+  btnText.textContent = '생성 중...';
+  window.speechSynthesis.cancel();
+  currentPlayingIdx = -1;
+  results = [];
+
+  try {
+    if (apiKey) {
+      sentences = await generateWithGemini(level);
+    } else {
+      throw new Error('no key');
+    }
+  } catch (e) {
+    sentences = getFallbackSentences(level);
+  }
+
+  results = new Array(sentences.length).fill(null);
+  renderSentences();
+  document.getElementById('results-summary').classList.remove('visible');
+  document.getElementById('retry-btn').style.display = 'none';
+
+  btn.disabled = false;
+  btn.classList.remove('loading');
+  btnText.textContent = '문장 생성하기';
+}
+
+// ─── MANUAL INPUT ─────────────────────────────────────────────
+function handleManualAdd() {
+  const textarea = document.getElementById('manual-input');
+  const lines = textarea.value.split('\n').map(l => l.trim()).filter(l => l.length > 0);
+  if (!lines.length) return;
+
+  const newSentences = lines.map(text => ({ text, difficulty: 0, hint: '' }));
+  sentences = newSentences;
+  results = new Array(sentences.length).fill(null);
+  renderSentences();
+  document.getElementById('results-summary').classList.remove('visible');
+
+  // Switch to AI tab view to see cards
+  document.getElementById('tab-ai').click();
+}
+
+// ─── EXPORT / IMPORT ──────────────────────────────────────────
+function handleExport() {
+  const data = {
+    exportedAt: new Date().toISOString(),
+    sentences,
+    results
+  };
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `받아쓰기_${new Date().toLocaleDateString('ko-KR').replace(/\./g,'-').replace(/ /g,'')}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function handleImport(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    try {
+      const data = JSON.parse(ev.target.result);
+      if (data.sentences && Array.isArray(data.sentences)) {
+        sentences = data.sentences;
+        results = data.results || new Array(sentences.length).fill(null);
+        renderSentences();
+      }
+    } catch (_) {
+      alert('올바른 JSON 파일이 아닙니다.');
+    }
+  };
+  reader.readAsText(file);
+  e.target.value = '';
+}
+
+// ─── TABS ────────────────────────────────────────────────────
+function switchTab(tabId) {
+  ['tab-ai', 'tab-manual'].forEach(id => {
+    const btn = document.getElementById(id);
+    const panel = document.getElementById(id + '-panel');
+    const active = id === tabId;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-selected', active);
+    panel.classList.toggle('active', active);
+  });
+}
+
+// ─── INIT ─────────────────────────────────────────────────────
+document.addEventListener('DOMContentLoaded', () => {
+  loadApiKey();
+
+  // Show modal on first visit if no API key
+  if (!apiKey) showModal();
+
+  // Slider
+  const slider = document.getElementById('difficulty-slider');
+  slider.addEventListener('input', () => {
+    const v = parseInt(slider.value);
+    document.getElementById('level-badge').textContent = v;
+    document.getElementById('difficulty-label').textContent = getDifficultyDesc(v);
+    slider.setAttribute('aria-valuenow', v);
+  });
+
+  // Speed
+  document.getElementById('speed-select').addEventListener('change', e => {
+    ttsRate = parseFloat(e.target.value);
+  });
+
+  // Generate
+  document.getElementById('generate-btn').addEventListener('click', handleGenerate);
+
+  // Tabs
+  document.getElementById('tab-ai').addEventListener('click', () => switchTab('tab-ai'));
+  document.getElementById('tab-manual').addEventListener('click', () => switchTab('tab-manual'));
+
+  // Manual
+  document.getElementById('manual-add-btn').addEventListener('click', handleManualAdd);
+
+  // Retry
+  document.getElementById('retry-btn').addEventListener('click', handleRetry);
+
+  // API Key Modal
+  document.getElementById('api-key-save').addEventListener('click', () => {
+    const val = document.getElementById('api-key-input').value.trim();
+    if (val) { saveApiKey(val); hideModal(); }
+  });
+  document.getElementById('api-key-skip').addEventListener('click', hideModal);
+  document.getElementById('api-key-status').addEventListener('click', showModal);
+  document.getElementById('api-key-input').addEventListener('keydown', e => {
+    if (e.key === 'Enter') document.getElementById('api-key-save').click();
+  });
+  document.getElementById('modal-overlay').addEventListener('click', e => {
+    if (e.target === document.getElementById('modal-overlay')) hideModal();
+  });
+
+  // Footer
+  document.getElementById('export-btn').addEventListener('click', handleExport);
+  document.getElementById('import-input').addEventListener('change', handleImport);
+  document.getElementById('print-btn').addEventListener('click', () => window.print());
+});
+</script>
+</body>
+</html>

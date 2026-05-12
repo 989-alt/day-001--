@@ -1,0 +1,12 @@
+{
+  "name": "day-001-받아쓰기자동채점기",
+  "version": "1.0.0",
+  "description": "AI 기반 한국어 받아쓰기 자동 채점기",
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.56.1",
+    "http-server": "^14.1.1"
+  }
+}
